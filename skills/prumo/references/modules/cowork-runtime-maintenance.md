@@ -6,12 +6,12 @@
 >
 > **Atenção (#341):** depois da sucessão, `tharso/prumo` sem linha (instalação e
 > reparo abaixo) abre o Prumo novo, não o Prumo 5. Fixar a linha `v5` no Cowork
-> não foi validado.
+> não foi validado: depois dela, não há caminho validado no Cowork pro Prumo 5.
 
 ## Instalação recomendada no Cowork
 
 Para o Cowork, o caminho canônico do marketplace é a forma **`owner/repo`** no
-formulário da UI:
+formulário da UI (**validado antes da sucessão**):
 
 ```text
 tharso/prumo
@@ -67,7 +67,7 @@ usa como alvo.
    Sintoma: desinstalar+reinstalar pela UI **re-vincula o registro congelado**
    e devolve o mesmo catálogo fóssil — com a descrição do plugin atualizada,
    o que engana. O `prumo_cowork_update.sh` **não alcança** essa camada.
-   **Reparo validado:** remover o marketplace INTEIRO na UI → re-adicionar
+   **Reparo validado antes da sucessão:** remover o marketplace INTEIRO na UI → re-adicionar
    como `owner/repo` (identidade nova no servidor força clone fresco) →
    reinstalar o plugin → testar em **sessão nova**. O doctor detecta esse modo
    comparando a versão materializada na sessão com o marketplace e nomeia o

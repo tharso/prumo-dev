@@ -53,14 +53,20 @@ AGORA = datetime.datetime(2026, 9, 1, 12, 0, tzinfo=datetime.timezone.utc)
 # Origem de cada `cp [-R] <src> "$STAGE/...` do staging do espelho (mesma
 # convenção textual do test_mirror_dist_consistency).
 _CP_PATTERN = re.compile(r'^\s*cp\s+(?:-R\s+)?(\S+)\s+"\$STAGE', re.MULTILINE)
+# O repositório PÚBLICO, e só ele: `tharso/prumo`, com ou sem `.git`, que não
+# continua em outro nome de repositório (`tharso/prumo-dev`, `tharso/prumo2`…).
+_REPO_PUBLICO = r"tharso/prumo(?:\.git)?(?![\w.-])"
 # O que leva quem está no Prumo 5 pra `main` pública, onde vai morar outro
-# produto: URL raw, tarball, manifesto e página (`blob`/`tree`) da `main`.
+# produto: URL raw, página (`blob`/`tree`) e tarball da `main` DESSE
+# repositório, e o `ref` de manifesto (que não traz o repositório na linha).
 _MAIN_PUBLICA = re.compile(
-    r'tharso/prumo/main|refs/heads/main|"ref"\s*:\s*"main"|tharso/prumo/(?:blob|tree)/main\b'
+    rf"{_REPO_PUBLICO}/(?:(?:blob|tree)/)?main(?![\w-])"
+    rf"|{_REPO_PUBLICO}\S*refs/heads/main(?![\w-])"
+    r'|"ref"\s*:\s*"main"'
 )
 # Instrução de marketplace: só nas duas formas MEDIDAS no ensaio da virada.
 # O grupo captura o alvo de cada `marketplace add` que cite o repo público.
-_MARKETPLACE_ADD = re.compile(r"marketplace add\s+(\S*tharso/prumo(?!-)\S*(?: --ref \S+)?)")
+_MARKETPLACE_ADD = re.compile(rf"marketplace add\s+(\S*{_REPO_PUBLICO}\S*(?: --ref \S+)?)")
 _FORMAS_MEDIDAS = (
     "https://github.com/tharso/prumo.git#v5",
     "https://github.com/tharso/prumo.git --ref v5",
@@ -113,10 +119,12 @@ def _readme_do_espelho() -> str:
 
 def _changelog_da_despedida(texto: str) -> str:
     """Exceção nomeada: as entradas históricas do CHANGELOG contam como era
-    (inclusive a `main` pública de então). Só entra na varredura o que a
-    despedida escreve — do topo até a primeira entrada anterior à 5.97.0."""
-    historico = re.search(r"^## \[(?!Unreleased\]|5\.97\.0\])", texto, re.MULTILINE)
-    return texto[: historico.start()] if historico else texto
+    (inclusive a `main` pública de então). Entra na varredura da despedida em
+    diante: do topo até a entrada 5.97.0, inclusive (uma manutenção 5.97.1
+    fica acima dela). Sem a 5.97.0 não há corte — varre tudo."""
+    despedida = re.search(r"^## \[5\.97\.0\]", texto, re.MULTILINE)
+    anterior = despedida and re.search(r"^## \[", texto[despedida.end() :], re.MULTILINE)
+    return texto[: despedida.end() + anterior.start()] if anterior else texto
 
 
 def _arquivos_distribuidos() -> list[Path]:
