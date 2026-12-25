@@ -215,6 +215,43 @@ class LinhaV5Tests(unittest.TestCase):
         self.assertIn("## [5.97.0]", despedida)
         self.assertNotIn("## [5.96.1]", despedida)
 
+    def test_varredura_so_acusa_o_repositorio_publico(self) -> None:
+        # A mesma URL em dois repositórios: só a do público é acusada. O
+        # `-dev` é o repo de desenvolvimento (sua `main` segue valendo); os
+        # outros são sufixos possíveis de nome de repositório.
+        moldes = (
+            "https://github.com/{repo}/archive/refs/heads/main.tar.gz",
+            "https://raw.githubusercontent.com/{repo}/main/VERSION",
+            "https://github.com/{repo}/blob/main/README.md",
+            "https://github.com/{repo}/tree/main",
+            "claude plugin marketplace add {repo}",
+            "claude plugin marketplace add https://github.com/{repo}.git",
+        )
+        for molde in moldes:
+            with self.subTest(molde=molde, repo="tharso/prumo"):
+                self.assertTrue(_leva_pra_main_publica(molde.format(repo="tharso/prumo")))
+            for outro in ("tharso/prumo-dev", "tharso/prumo2", "tharso/prumo_lab", "tharso/prumo.wiki"):
+                with self.subTest(molde=molde, repo=outro):
+                    self.assertFalse(_leva_pra_main_publica(molde.format(repo=outro)))
+
+    def test_corte_do_changelog_vai_ate_a_5_97_0_inclusive(self) -> None:
+        # Uma manutenção 5.97.1 entra ACIMA da 5.97.0: as duas são da
+        # despedida em diante e entram na varredura; a história, não.
+        sintetico = (
+            "# Changelog\n\n## [Unreleased]\n\n"
+            "## [5.97.1] - 2027-01-10\n\n- manutenção\n\n"
+            "## [5.97.0] - 2026-12-25\n\n- despedida\n\n"
+            "## [5.96.1] - 2026-08-11\n\n- história\n\n"
+            "## [5.96.0] - 2026-08-11\n\n- mais história\n"
+        )
+        corte = _changelog_da_despedida(sintetico)
+        for entra in ("## [Unreleased]", "## [5.97.1]", "- manutenção", "## [5.97.0]", "- despedida"):
+            with self.subTest(entra=entra):
+                self.assertIn(entra, corte)
+        for fica_de_fora in ("## [5.96.1]", "- história", "## [5.96.0]"):
+            with self.subTest(fica_de_fora=fica_de_fora):
+                self.assertNotIn(fica_de_fora, corte)
+
     def test_readme_do_espelho_conta_a_verdade_da_v5(self) -> None:
         texto = _readme_do_espelho()
         for marca in ("`v5`", "5.97.0", "`main`", MARKETPLACE_CLAUDE, MARKETPLACE_CODEX, "prumo@prumo-marketplace"):
@@ -232,9 +269,25 @@ class LinhaV5Tests(unittest.TestCase):
         self.assertIn("`tharso/prumo` sem linha", texto)
         self.assertIn("abre o Prumo novo", texto)
         self.assertIn("não foi validado", texto)
+        self.assertIn("não há caminho validado no Cowork", texto)
         # Nenhuma sintaxe pra fixar a `v5` na UI do Cowork foi medida: o
         # módulo avisa, não inventa uma.
         self.assertNotRegex(texto, r"tharso/prumo(?:\.git)?[@#]v5")
+
+    def test_modulo_do_cowork_marca_cadastro_e_reparo_como_de_antes_da_sucessao(self) -> None:
+        # O aviso do cabeçalho não basta: quem cai direto no passo lê ALI que
+        # a validação é de antes da sucessão. A marca entra no próprio lugar,
+        # e o passo segue como estava.
+        texto = " ".join(MODULO_COWORK.read_text(encoding="utf-8").split())
+        self.assertIn(
+            "formulário da UI (**validado antes da sucessão**): ```text tharso/prumo ```", texto
+        )
+        self.assertIn(
+            "**Reparo validado antes da sucessão:** remover o marketplace INTEIRO na UI → "
+            "re-adicionar como `owner/repo`",
+            texto,
+        )
+        self.assertNotIn("**Reparo validado:**", texto)
 
     def test_manifestos_buscam_o_plugin_na_v5(self) -> None:
         for rel in ("marketplace.json", ".claude-plugin/marketplace.json", ".codex-plugin/marketplace.json"):
