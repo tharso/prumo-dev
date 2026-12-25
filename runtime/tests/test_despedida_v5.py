@@ -3,15 +3,19 @@
 O endereço público passa a hospedar OUTRO produto na `main`; o Prumo 5 fica
 congelado no branch `v5`. Três contratos aqui:
 
-1. **Linha `v5`**: nada do que vai pro público busca a `main` pública — o
-   subconjunto varrido é o que o workflow do espelho copia, lido do próprio
-   YAML (lista escrita à mão aqui envelheceria junto com o erro).
+1. **Linha `v5`**: nada do que vai pro público leva pra `main` pública — nem
+   URL (raw, tarball, `blob`/`tree`), nem manifesto, nem instrução de
+   marketplace fora das duas formas medidas. O que é varrido é o que o
+   workflow do espelho publica, lido do próprio YAML (lista escrita à mão
+   aqui envelheceria junto com o erro): os arquivos que ele copia e o
+   `README-MIRROR.md` que ele gera.
 2. **Frase de sucessão**: texto exato, por dois caminhos (banner no terminal
-   e JSON do preflight), no máximo 1x a cada 7 dias em cada um — e nunca
-   enquanto houver versão mais nova conhecida. No `prumo update`, sem
-   intervalo: toda vez que ele conclui que não há versão mais nova.
-3. **Espelho**: `main` e `v5` públicas sempre no mesmo commit — push atômico,
-   sem `--force`, fora do guard de commit.
+   e JSON do preflight), no máximo 1x a cada 7 dias em cada um — e só com a
+   versão pública CONFIRMADA igual à local (menor, ilegível ou ausente não
+   confirma nada). No `prumo update`, a mesma regra, sem intervalo.
+3. **Espelho**: só a `main` do dev publica, e `main` e `v5` públicas saem
+   sempre no mesmo commit — push atômico, sem `--force`, fora do guard de
+   commit.
 
 O relógio da frase entra por `version_check._utcnow`: nenhum teste depende do
 dia em que roda.
@@ -23,6 +27,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -37,6 +42,7 @@ from prumo_runtime.commands import update as update_cmd
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MIRROR = REPO_ROOT / ".github" / "workflows" / "mirror-to-prumo.yml"
+MODULO_COWORK = REPO_ROOT / "skills/prumo/references/modules/cowork-runtime-maintenance.md"
 
 FRASE = (
     "O Prumo 5 parou nesta versão. O Prumo novo é outro produto e mora no mesmo "
@@ -47,7 +53,64 @@ AGORA = datetime.datetime(2026, 9, 1, 12, 0, tzinfo=datetime.timezone.utc)
 # Origem de cada `cp [-R] <src> "$STAGE/...` do staging do espelho (mesma
 # convenção textual do test_mirror_dist_consistency).
 _CP_PATTERN = re.compile(r'^\s*cp\s+(?:-R\s+)?(\S+)\s+"\$STAGE', re.MULTILINE)
-_MAIN_PUBLICA = re.compile(r'tharso/prumo/main|refs/heads/main|"ref"\s*:\s*"main"')
+# O que leva quem está no Prumo 5 pra `main` pública, onde vai morar outro
+# produto: URL raw, tarball, manifesto e página (`blob`/`tree`) da `main`.
+_MAIN_PUBLICA = re.compile(
+    r'tharso/prumo/main|refs/heads/main|"ref"\s*:\s*"main"|tharso/prumo/(?:blob|tree)/main\b'
+)
+# Instrução de marketplace: só nas duas formas MEDIDAS no ensaio da virada.
+_MARKETPLACE_ADD = re.compile(r"marketplace add\b.*tharso/prumo(?!-)")
+_FORMA_MEDIDA = re.compile(r"https://github\.com/tharso/prumo\.git(?:#v5| --ref v5)(?![\w.-])")
+MARKETPLACE_CLAUDE = "claude plugin marketplace add https://github.com/tharso/prumo.git#v5"
+MARKETPLACE_CODEX = "codex plugin marketplace add https://github.com/tharso/prumo.git --ref v5"
+# `prumo@prumo` falha nos dois hosts: o marketplace se chama `prumo-marketplace`.
+_ID_ERRADO = re.compile(r"prumo@prumo(?!-marketplace)")
+
+# Caches que NÃO confirmam "parou nesta versão": pública menor que a local
+# (resposta suspeita, #215 — com ou sem a flag) e texto que não é versão.
+NAO_CONFIRMAM = (
+    {"remote_version": "0.0.1"},
+    {"remote_version": "0.0.1", "suspect": True},
+    {"remote_version": "<html>404</html>"},
+    {"remote_version": ""},
+)
+
+
+def _leva_pra_main_publica(linha: str) -> bool:
+    if _MAIN_PUBLICA.search(linha):
+        return True
+    return bool(_MARKETPLACE_ADD.search(linha)) and not _FORMA_MEDIDA.search(linha)
+
+
+def _script_do_passo(nome: str) -> str:
+    """O `run: |` do passo `nome`, sem o recuo do YAML: o que o runner entrega
+    ao bash."""
+    linhas = MIRROR.read_text(encoding="utf-8").splitlines()
+    cursor = linhas.index("        run: |", linhas.index(f"      - name: {nome}")) + 1
+    corpo: list[str] = []
+    for linha in linhas[cursor:]:
+        if linha.strip() and not linha.startswith(" " * 10):
+            break
+        corpo.append(linha[10:])
+    return "\n".join(corpo) + "\n"
+
+
+def _readme_do_espelho() -> str:
+    """O `README-MIRROR.md` que o staging gera (o heredoc do workflow)."""
+    (texto,) = re.findall(
+        r"""cat > "\$STAGE/README-MIRROR\.md" <<'EOF'\n(.*?)\nEOF\n""",
+        _script_do_passo("Staging do subset distribuível"),
+        re.DOTALL,
+    )
+    return texto
+
+
+def _changelog_da_despedida(texto: str) -> str:
+    """Exceção nomeada: as entradas históricas do CHANGELOG contam como era
+    (inclusive a `main` pública de então). Só entra na varredura o que a
+    despedida escreve — do topo até a primeira entrada anterior à 5.97.0."""
+    historico = re.search(r"^## \[(?!Unreleased\]|5\.97\.0\])", texto, re.MULTILINE)
+    return texto[: historico.start()] if historico else texto
 
 
 def _arquivos_distribuidos() -> list[Path]:
@@ -62,6 +125,23 @@ def _arquivos_distribuidos() -> list[Path]:
         else:
             arquivos.append(caminho)
     return arquivos
+
+
+def _publicado() -> list[tuple[str, str]]:
+    """(rótulo, texto) de tudo que o espelho publica."""
+    textos = [("README-MIRROR.md (gerado pelo workflow)", _readme_do_espelho())]
+    for arquivo in _arquivos_distribuidos():
+        if "__pycache__" in arquivo.parts:
+            continue
+        try:
+            texto = arquivo.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        rotulo = arquivo.relative_to(REPO_ROOT).as_posix()
+        if rotulo == "CHANGELOG.md":
+            texto = _changelog_da_despedida(texto)
+        textos.append((rotulo, texto))
+    return textos
 
 
 class LinhaV5Tests(unittest.TestCase):
@@ -81,23 +161,70 @@ class LinhaV5Tests(unittest.TestCase):
         ):
             self.assertIn(esperado, relativos)
 
-        achados: list[str] = []
-        for arquivo in arquivos:
-            if arquivo.name == "CHANGELOG.md" or "__pycache__" in arquivo.parts:
-                continue
-            try:
-                texto = arquivo.read_text(encoding="utf-8")
-            except UnicodeDecodeError:
-                continue
-            for numero, linha in enumerate(texto.splitlines(), start=1):
-                if _MAIN_PUBLICA.search(linha):
-                    achados.append(f"{arquivo.relative_to(REPO_ROOT)}:{numero}: {linha.strip()[:120]}")
+        achados = [
+            f"{rotulo}:{numero}: {linha.strip()[:120]}"
+            for rotulo, texto in _publicado()
+            for numero, linha in enumerate(texto.splitlines(), start=1)
+            if _leva_pra_main_publica(linha)
+        ]
         self.assertEqual(
             achados,
             [],
-            "O que vai pro público ainda busca a `main` pública (a linha do Prumo 5 é a `v5`):\n"
+            "O que vai pro público ainda leva pra `main` pública (a linha do Prumo 5 é a `v5`):\n"
             + "\n".join(achados),
         )
+
+    def test_varredura_recusa_o_que_leva_a_main_e_poupa_as_excecoes(self) -> None:
+        recusadas = (
+            "curl https://raw.githubusercontent.com/tharso/prumo/main/VERSION",
+            "https://github.com/tharso/prumo/archive/refs/heads/main.tar.gz",
+            '"ref": "main"',
+            "veja https://github.com/tharso/prumo/blob/main/README.md",
+            "veja https://github.com/tharso/prumo/tree/main/skills",
+            "claude plugin marketplace add tharso/prumo",
+            "claude plugin marketplace add https://github.com/tharso/prumo.git",
+            "codex plugin marketplace add tharso/prumo@v5",  # forma que ninguém mediu
+        )
+        poupadas = (
+            # Exceção nomeada: o link de sucessão aponta pra `main` de propósito.
+            FRASE,
+            MARKETPLACE_CLAUDE,
+            MARKETPLACE_CODEX,
+            "https://github.com/tharso/prumo-dev/blob/main/DECISIONS.md",  # o repo de dev é outro
+            # Manifesto: a linha vem no `ref` ao lado (test_manifestos_buscam_o_plugin_na_v5).
+            '"url": "https://github.com/tharso/prumo.git",',
+        )
+        for linha in recusadas:
+            with self.subTest(recusada=linha):
+                self.assertTrue(_leva_pra_main_publica(linha))
+        for linha in poupadas:
+            with self.subTest(poupada=linha):
+                self.assertFalse(_leva_pra_main_publica(linha))
+        # A outra exceção nomeada: do CHANGELOG, só a despedida é varrida.
+        despedida = _changelog_da_despedida((REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
+        self.assertIn("## [5.97.0]", despedida)
+        self.assertNotIn("## [5.96.1]", despedida)
+
+    def test_readme_do_espelho_conta_a_verdade_da_v5(self) -> None:
+        texto = _readme_do_espelho()
+        for marca in ("`v5`", "5.97.0", "`main`", MARKETPLACE_CLAUDE, MARKETPLACE_CODEX, "prumo@prumo-marketplace"):
+            with self.subTest(marca=marca):
+                self.assertIn(marca, texto)
+        # O texto antigo recomendava três caminhos que, depois da virada,
+        # entregam o Prumo novo (ou nada).
+        for antigo in ("via marketplace", "pip install", "clone direto"):
+            with self.subTest(antigo=antigo):
+                self.assertNotIn(antigo, texto)
+        self.assertNotRegex(texto, _ID_ERRADO)
+
+    def test_modulo_do_cowork_avisa_que_sem_linha_abre_o_prumo_novo(self) -> None:
+        texto = " ".join(MODULO_COWORK.read_text(encoding="utf-8").split())
+        self.assertIn("`tharso/prumo` sem linha", texto)
+        self.assertIn("abre o Prumo novo", texto)
+        self.assertIn("não foi validado", texto)
+        # Nenhuma sintaxe pra fixar a `v5` na UI do Cowork foi medida: o
+        # módulo avisa, não inventa uma.
+        self.assertNotRegex(texto, r"tharso/prumo(?:\.git)?[@#]v5")
 
     def test_manifestos_buscam_o_plugin_na_v5(self) -> None:
         for rel in ("marketplace.json", ".claude-plugin/marketplace.json", ".codex-plugin/marketplace.json"):
@@ -126,11 +253,17 @@ class LinhaV5Tests(unittest.TestCase):
             "bash <(curl -fsSL https://raw.githubusercontent.com/tharso/prumo/v5/scripts/prumo_runtime_install.sh)",
             "irm https://raw.githubusercontent.com/tharso/prumo/v5/scripts/prumo_runtime_install.ps1 | iex",
             "bash <(curl -fsSL https://raw.githubusercontent.com/tharso/prumo/v5/scripts/prumo_antigravity_install.sh)",
-            "claude plugin marketplace add https://github.com/tharso/prumo.git#v5",
-            "codex plugin marketplace add tharso/prumo@v5",
+            MARKETPLACE_CLAUDE,
+            "claude plugin install prumo@prumo-marketplace",
+            MARKETPLACE_CODEX,
+            # Quem já tem o Prumo instalado fixa a `v5` em três passos.
+            "claude plugin marketplace remove prumo-marketplace",
+            "codex plugin marketplace remove prumo-marketplace",
+            "codex plugin add prumo@prumo-marketplace",
         ):
             with self.subTest(linha=linha):
                 self.assertIn(linha, texto.splitlines())
+        self.assertNotRegex(texto, _ID_ERRADO)
         topo = "\n".join(texto.splitlines()[:8])
         for marca in ("`v5`", "5.97.0", "`main`"):
             with self.subTest(marca=marca):
@@ -168,6 +301,68 @@ class EspelhoPublicaMainEV5Tests(unittest.TestCase):
         self.assertEqual(recuo(self.PUSH), recuo('git -C "$WORK" add -A'))
 
 
+@unittest.skipUnless(os.name == "posix", "o passo do espelho é bash (o runner é Linux)")
+class SoAMainDoDevPublicaTests(unittest.TestCase):
+    """Roda o script do passo de push COMO ESTÁ no YAML, com um `git` de
+    mentira que só anota como foi chamado."""
+
+    def _roda(self, ref: str) -> tuple[int, str, list[str]]:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        raiz = Path(tmp.name)
+        registro = raiz / "git.log"
+        falso = raiz / "bin" / "git"
+        falso.parent.mkdir()
+        falso.write_text(
+            "#!/usr/bin/env bash\n"
+            'echo "$*" >> "$GIT_LOG"\n'
+            'if [ "$1" = clone ]; then mkdir -p "${@: -1}"; fi\n',
+            encoding="utf-8",
+        )
+        falso.chmod(0o755)
+        for pasta in ("runner", "stage"):
+            (raiz / pasta).mkdir()
+        (raiz / "stage" / "VERSION").write_text("x\n", encoding="utf-8")
+        env = {
+            "PATH": f"{falso.parent}{os.pathsep}{os.environ['PATH']}",
+            "GIT_LOG": str(registro),
+            "GITHUB_REF": ref,
+            "GITHUB_SHA": "a" * 40,
+            "RUNNER_TEMP": str(raiz / "runner"),
+            "STAGE": str(raiz / "stage"),
+            "MIRROR_TOKEN": "x",
+        }
+        proc = subprocess.run(
+            ["bash", "-c", _script_do_passo("Push pra prumo público")],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        chamadas = registro.read_text(encoding="utf-8").splitlines() if registro.exists() else []
+        return proc.returncode, proc.stderr, chamadas
+
+    def test_a_main_publica_as_duas_refs(self) -> None:
+        rc, erro, chamadas = self._roda("refs/heads/main")
+        self.assertEqual(rc, 0, erro)
+        pushes = [c for c in chamadas if "push" in c.split()]
+        self.assertEqual(len(pushes), 1, chamadas)
+        self.assertTrue(
+            pushes[0].endswith("push --atomic origin HEAD:refs/heads/main HEAD:refs/heads/v5")
+        )
+
+    def test_outra_branch_falha_em_voz_alta_e_nao_publica(self) -> None:
+        # O disparo manual aceita qualquer branch. `main-hotfix` e `feat/main`
+        # são as que um casamento por prefixo ou por sufixo deixaria passar.
+        for branch in ("feat/341-despedida-v5", "main-hotfix", "feat/main"):
+            with self.subTest(branch=branch):
+                rc, erro, chamadas = self._roda(f"refs/heads/{branch}")
+                self.assertNotEqual(rc, 0)
+                self.assertIn("só a main do prumo-dev publica", erro)
+                self.assertIn(branch, erro)
+                self.assertEqual([c for c in chamadas if "push" in c.split()], [])
+
+
 class _CacheIsolado(unittest.TestCase):
     """Cache de versão num diretório descartável + relógio fixo em AGORA."""
 
@@ -198,8 +393,9 @@ class FraseDeSucessaoTests(unittest.TestCase):
 
 
 class IntervaloDaFraseTests(_CacheIsolado):
-    """A regra única dos dois caminhos: 1x a cada 7 dias por carimbo, só sem
-    versão mais nova conhecida, e carimbo gravado ANTES de a frase sair."""
+    """A regra única dos dois caminhos: 1x a cada 7 dias por carimbo, só com a
+    versão pública confirmada igual à local, e carimbo gravado ANTES de a
+    frase sair."""
 
     CARIMBO = "sucessao_notified_at"
 
@@ -229,6 +425,12 @@ class IntervaloDaFraseTests(_CacheIsolado):
 
     def test_sem_versao_remota_conhecida_nao_cabe(self) -> None:
         self.assertFalse(self._cabe(remote_version=None, failed=True))
+
+    def test_remota_menor_invalida_ou_suspeita_nao_cabe_nem_carimba(self) -> None:
+        for cache in NAO_CONFIRMAM:
+            with self.subTest(cache=cache):
+                self.assertFalse(self._cabe(**cache))
+                self.assertNotIn(self.CARIMBO, self._le())
 
     def test_carimbo_que_nao_grava_nao_libera_a_frase(self) -> None:
         self._grava(remote_version=__version__)
@@ -283,6 +485,13 @@ class BannerNoTerminalTests(_CacheIsolado):
                     version_check.check_and_notify(command="start", format_arg=formato)
                 self.assertEqual(buf.getvalue(), esperado)
                 self.assertEqual("sucessao_notified_at" in self._le(), bool(esperado))
+
+    def test_remota_menor_invalida_ou_suspeita_cala_a_frase_e_nao_carimba(self) -> None:
+        for cache in NAO_CONFIRMAM:
+            with self.subTest(cache=cache):
+                self._grava(**cache, checked_at=AGORA.isoformat())
+                self.assertEqual(self._notifica(), "")
+                self.assertNotIn("sucessao_notified_at", self._le())
 
     def test_banner_de_versao_nova_continua_como_e(self) -> None:
         self._grava(remote_version="99.0.0", last_notified_at=None)
@@ -352,6 +561,27 @@ class PreflightDoAgenteTests(_CacheIsolado):
     def test_checagem_que_falhou_nao_avisa(self) -> None:
         self.assertNotIn("aviso_ao_usuario", self._preflight(remota=None))
 
+    def test_remota_menor_fica_suspeita_e_nao_avisa_nem_carimba(self) -> None:
+        status = self._preflight(remota="0.0.1")
+        self.assertTrue(status["remote_suspect"])
+        self.assertNotIn("aviso_ao_usuario", status)
+        self.assertNotIn("sucessao_agent_notified_at", self._le())
+
+    def test_remota_invalida_nao_avisa_nem_carimba(self) -> None:
+        self.assertNotIn("aviso_ao_usuario", self._preflight(remota="<html>404</html>"))
+        self.assertNotIn("sucessao_agent_notified_at", self._le())
+
+    def test_cache_que_nao_confirma_nao_avisa_nem_carimba(self) -> None:
+        # Sem refetch (dentro do TTL): o preflight responde com o que o cache
+        # já tem — e o que ele tem não confirma nada.
+        for cache in NAO_CONFIRMAM:
+            with self.subTest(cache=cache):
+                self._grava(**cache, checked_at=AGORA.isoformat())
+                with mock.patch.object(version_check, "_should_fetch", return_value=False):
+                    status = version_check.ensure_fresh_status(allow_network=True)
+                self.assertNotIn("aviso_ao_usuario", status)
+                self.assertNotIn("sucessao_agent_notified_at", self._le())
+
     def test_carimbo_do_agente_nao_gasta_o_do_terminal(self) -> None:
         self._preflight()
         buf = io.StringIO()
@@ -371,7 +601,7 @@ class PreflightDoAgenteTests(_CacheIsolado):
 
 class UpdateMostraAFraseTests(unittest.TestCase):
     """`prumo update` e `prumo update --check`: sem intervalo — toda vez que
-    concluem que não há versão mais nova."""
+    confirmam que a versão pública é igual à local."""
 
     def setUp(self) -> None:
         if sys.version_info < (3, 11):
@@ -413,8 +643,15 @@ class UpdateMostraAFraseTests(unittest.TestCase):
         saida = self._update("--check", "--format", "json", remota=__version__)
         self.assertEqual(json.loads(saida)["aviso_ao_usuario"], FRASE)
 
-    def test_local_a_frente_da_publica_tambem_mostra(self) -> None:
-        self.assertIn(FRASE, self._update("--check", remota="0.0.1").splitlines())
+    def test_remota_menor_ou_invalida_nao_mostra(self) -> None:
+        # Local à frente da pública é o caso suspeito (#215); texto que não é
+        # versão não confirma nada. Nenhum dos dois sustenta "parou nesta versão".
+        for remota in ("0.0.1", "<html>404</html>"):
+            with self.subTest(remota=remota):
+                self.assertNotIn("parou nesta versão", self._update("--check", remota=remota))
+                payload = json.loads(self._update("--check", "--format", "json", remota=remota))
+                self.assertFalse(payload["needs_update"])
+                self.assertNotIn("aviso_ao_usuario", payload)
 
     def test_versao_mais_nova_disponivel_nao_mostra(self) -> None:
         self.assertNotIn("parou nesta versão", self._update("--check", remota="99.0.0"))
@@ -423,7 +660,7 @@ class UpdateMostraAFraseTests(unittest.TestCase):
         self.assertNotIn("aviso_ao_usuario", payload)
 
     def test_sem_rede_nao_mostra(self) -> None:
-        # Sem versão remota não dá pra concluir que não há mais nova.
+        # Sem versão remota não há o que confirmar.
         self.assertNotIn("parou nesta versão", self._update("--check", remota=None))
         payload = json.loads(self._update("--format", "json", remota=None))
         self.assertNotIn("aviso_ao_usuario", payload)

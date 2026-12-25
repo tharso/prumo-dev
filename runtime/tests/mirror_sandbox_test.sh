@@ -16,12 +16,20 @@ git init -q --bare "$REMOTE"           # público começa VAZIO (testa 1a execu�
 export GIT_AUTHOR_NAME=Bot GIT_AUTHOR_EMAIL=bot@x GIT_COMMITTER_NAME=Bot GIT_COMMITTER_EMAIL=bot@x
 
 # ---- A função que vai pro workflow (lógica pura, testável) ----
+RASO=""   # o último clone do mirror_push saiu raso? (git só corta com 2+ commits no público)
 mirror_push() {
-  local remote="$1" stage="$2" sha="$3"
+  local remote="$1" stage="$2" sha="$3" ref="${4:-refs/heads/main}"
+  # 0) só a main do dev publica (#341): outra branch falha em voz alta, antes de tocar no público
+  if [[ "$ref" == refs/heads/* && "$ref" != refs/heads/main ]]; then
+    echo "erro: só a main do prumo-dev publica no espelho; este run veio da branch '${ref#refs/heads/}' e não publicou nada." >&2
+    return 1
+  fi
   local work; work="$(mktemp -d)/m"
-  # 1) update se o público tem história; init se estiver vazio (fallback — achado do Pro)
-  if git clone -q --depth 1 "$remote" "$work" 2>/dev/null && git -C "$work" rev-parse HEAD >/dev/null 2>&1; then
-    :
+  # 1) update se o público tem história; init se estiver vazio (fallback — achado do Pro).
+  #    Clone por file://, como o workflow faz por https: em caminho local puro o
+  #    git ignora o --depth e o sandbox provaria o push de um clone completo.
+  if git clone -q --depth 1 "file://$remote" "$work" 2>/dev/null && git -C "$work" rev-parse HEAD >/dev/null 2>&1; then
+    RASO="$(git -C "$work" rev-parse --is-shallow-repository)"
   else
     rm -rf "$work"; mkdir -p "$work"
     git -C "$work" init -q -b main
@@ -84,6 +92,7 @@ echo "== Cenário 3: deleção de arquivo sai do subset =="
 rm "$STAGE/skills/fim/EXTRA.md"
 mirror_push "$REMOTE" "$STAGE" ccccccc
 [ "$(count)" = "3" ] && ok "3 commits" || bad "esperava 3, tem $(count)"
+[ "$RASO" = "true" ] && ok "o clone do espelho é raso (--depth 1 valeu)" || bad "clone completo — o --depth 1 foi ignorado"
 git -C "$CLIENT" pull -q --ff-only origin main
 [ ! -f "$CLIENT/skills/fim/EXTRA.md" ] && ok "arquivo removido no cliente" || bad "arquivo deletado ainda presente"
 
@@ -126,7 +135,17 @@ mirror_push "$REMOTE" "$STAGE" fffffff
 [ "$(v5_sha)" = "$(head_sha)" ] && ok "main e v5 no mesmo commit depois do update" || bad "main e v5 se separaram"
 git -C "$CLIENT" pull -q --ff-only origin v5 && ok "cliente da v5 faz fast-forward" || bad "v5 não é fast-forward"
 
-echo "== Cenário 10: v5 divergente → push atômico falha fechado (#341) =="
+echo "== Cenário 10: disparo de outra branch não publica nada (#341) =="
+# O disparo manual do workflow aceita qualquer branch; sem a trava, o conteúdo
+# dela iria pra main E pra v5 públicas. O stage muda de propósito: sem a trava
+# este cenário publicaria um commit novo.
+MAINSHA=$(head_sha); V5SHA=$(v5_sha)
+printf 'de-outra-branch\n' > "$STAGE/VERSION"
+if ERRO=$(mirror_push "$REMOTE" "$STAGE" 8888888 refs/heads/feat/qualquer 2>&1 >/dev/null); then bad "branch que não é a main publicou!"; else ok "disparo de outra branch falhou"; fi
+case "$ERRO" in *"só a main do prumo-dev publica"*"feat/qualquer"*) ok "com mensagem legível, que nomeia a branch";; *) bad "falhou sem dizer por quê: '$ERRO'";; esac
+[ "$(head_sha)" = "$MAINSHA" ] && [ "$(v5_sha)" = "$V5SHA" ] && ok "main e v5 públicas intocadas" || bad "publicou a partir de outra branch"
+
+echo "== Cenário 11: v5 divergente → push atômico falha fechado (#341) =="
 # Alguém commitou direto na v5 pública: sem --force o push é rejeitado, e por
 # ser atômico a main TAMBÉM não anda — as duas refs nunca se separam por aqui.
 DIV="$ROOT/div"; git clone -q "$REMOTE" "$DIV"
