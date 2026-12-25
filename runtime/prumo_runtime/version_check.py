@@ -9,7 +9,8 @@ versão). Silencioso em CI, JSON, pipes.
 
 A frase de sucessão (#341) pega carona nos dois: o banner a mostra no
 terminal e o produtor a entrega no JSON pro agente — cada caminho com seu
-carimbo, no máximo 1x a cada 7 dias.
+carimbo, no máximo 1x a cada 7 dias, e só com a versão pública confirmada
+igual à local (`sucessao_confirmada`).
 """
 from __future__ import annotations
 
@@ -205,16 +206,26 @@ def _utcnow() -> datetime.datetime:
     return datetime.datetime.now(datetime.timezone.utc)
 
 
+def sucessao_confirmada(remote: Any) -> bool:
+    """A frase diz "parou nesta versão" (#341): só é verdade com a pública IGUAL à local.
+
+    Com update pendente seria mentira; pública menor (resposta suspeita, #215),
+    ilegível ou ausente não confirma nada. Igualdade de texto com a local já
+    exige que o remoto seja uma versão. Regra única dos três canais: banner,
+    preflight e `prumo update`.
+    """
+    return remote == __version__
+
+
 def _claim_sucessao(cache: dict[str, Any], cache_file: Path, carimbo: str) -> bool:
     """A frase de sucessão (#341) cabe agora por este caminho? Se cabe, carimba.
 
-    Cabe quando o cache conhece a versão pública e ela não é mais nova que a
-    local ("parou nesta versão" seria mentira com update pendente) e o carimbo
-    do caminho tem 7 dias ou mais. O carimbo é gravado ANTES de a frase sair:
-    cache que não grava cala o aviso em vez de repeti-lo a cada comando.
+    Cabe com a versão pública do cache confirmada (`sucessao_confirmada`) e o
+    carimbo do caminho com 7 dias ou mais. O carimbo é gravado ANTES de a
+    frase sair: cache que não grava cala o aviso em vez de repeti-lo a cada
+    comando.
     """
-    remote = cache.get("remote_version")
-    if not isinstance(remote, str) or _is_newer(remote, __version__):
+    if not sucessao_confirmada(cache.get("remote_version")):
         return False
     now = _utcnow()
     try:

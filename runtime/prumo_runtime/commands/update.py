@@ -29,7 +29,7 @@ from prumo_runtime.commands.update_sources import (
     _local_dir_from_uv_receipt,
     _staged_version,
 )
-from prumo_runtime.version_check import FRASE_SUCESSAO
+from prumo_runtime.version_check import FRASE_SUCESSAO, sucessao_confirmada
 from prumo_runtime.workspace_paths import LEGACY_FLAT_POST_UPDATE_NOTE, is_legacy_flat_workspace, is_prumo_workspace
 
 
@@ -634,7 +634,7 @@ def run_update(args) -> int:
 
     if method_info.get("warning"):
         payload["warning"] = method_info["warning"]
-    if remote_version and not plan["needs_update"]:
+    if sucessao_confirmada(remote_version):
         payload["aviso_ao_usuario"] = FRASE_SUCESSAO  # #341: aqui sem intervalo
 
     # Defasagem do core do WORKSPACE (#170): reportar pra o --check não esconder

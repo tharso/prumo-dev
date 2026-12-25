@@ -59,10 +59,14 @@ _MAIN_PUBLICA = re.compile(
     r'tharso/prumo/main|refs/heads/main|"ref"\s*:\s*"main"|tharso/prumo/(?:blob|tree)/main\b'
 )
 # Instrução de marketplace: só nas duas formas MEDIDAS no ensaio da virada.
-_MARKETPLACE_ADD = re.compile(r"marketplace add\b.*tharso/prumo(?!-)")
-_FORMA_MEDIDA = re.compile(r"https://github\.com/tharso/prumo\.git(?:#v5| --ref v5)(?![\w.-])")
-MARKETPLACE_CLAUDE = "claude plugin marketplace add https://github.com/tharso/prumo.git#v5"
-MARKETPLACE_CODEX = "codex plugin marketplace add https://github.com/tharso/prumo.git --ref v5"
+# O grupo captura o alvo de cada `marketplace add` que cite o repo público.
+_MARKETPLACE_ADD = re.compile(r"marketplace add\s+(\S*tharso/prumo(?!-)\S*(?: --ref \S+)?)")
+_FORMAS_MEDIDAS = (
+    "https://github.com/tharso/prumo.git#v5",
+    "https://github.com/tharso/prumo.git --ref v5",
+)
+MARKETPLACE_CLAUDE = f"claude plugin marketplace add {_FORMAS_MEDIDAS[0]}"
+MARKETPLACE_CODEX = f"codex plugin marketplace add {_FORMAS_MEDIDAS[1]}"
 # `prumo@prumo` falha nos dois hosts: o marketplace se chama `prumo-marketplace`.
 _ID_ERRADO = re.compile(r"prumo@prumo(?!-marketplace)")
 
@@ -79,7 +83,9 @@ NAO_CONFIRMAM = (
 def _leva_pra_main_publica(linha: str) -> bool:
     if _MAIN_PUBLICA.search(linha):
         return True
-    return bool(_MARKETPLACE_ADD.search(linha)) and not _FORMA_MEDIDA.search(linha)
+    # Em prosa o comando vem entre crases e seguido de pontuação.
+    alvos = (alvo.rstrip("`.,;:)") for alvo in _MARKETPLACE_ADD.findall(linha))
+    return any(alvo not in _FORMAS_MEDIDAS for alvo in alvos)
 
 
 def _script_do_passo(nome: str) -> str:
@@ -92,7 +98,7 @@ def _script_do_passo(nome: str) -> str:
         if linha.strip() and not linha.startswith(" " * 10):
             break
         corpo.append(linha[10:])
-    return "\n".join(corpo) + "\n"
+    return "\n".join(corpo).rstrip("\n") + "\n"
 
 
 def _readme_do_espelho() -> str:
@@ -184,12 +190,16 @@ class LinhaV5Tests(unittest.TestCase):
             "claude plugin marketplace add tharso/prumo",
             "claude plugin marketplace add https://github.com/tharso/prumo.git",
             "codex plugin marketplace add tharso/prumo@v5",  # forma que ninguém mediu
+            "claude plugin marketplace add https://github.com/tharso/prumo.git#v55",
+            # Uma forma medida na mesma linha não absolve a outra.
+            f"`{MARKETPLACE_CLAUDE}`; `codex plugin marketplace add tharso/prumo`.",
         )
         poupadas = (
             # Exceção nomeada: o link de sucessão aponta pra `main` de propósito.
             FRASE,
             MARKETPLACE_CLAUDE,
             MARKETPLACE_CODEX,
+            f"com `{MARKETPLACE_CLAUDE}` e `{MARKETPLACE_CODEX}`.",
             "https://github.com/tharso/prumo-dev/blob/main/DECISIONS.md",  # o repo de dev é outro
             # Manifesto: a linha vem no `ref` ao lado (test_manifestos_buscam_o_plugin_na_v5).
             '"url": "https://github.com/tharso/prumo.git",',
@@ -299,6 +309,23 @@ class EspelhoPublicaMainEV5Tests(unittest.TestCase):
             return len(linha) - len(linha.lstrip())
 
         self.assertEqual(recuo(self.PUSH), recuo('git -C "$WORK" add -A'))
+
+    def test_so_a_main_do_dev_abre_o_bloco_que_publica(self) -> None:
+        # Estático, roda em qualquer host; o comportamento do passo está em
+        # SoAMainDoDevPublicaTests. Duas linhas olham pra branch: a trava que
+        # recusa as outras e o bloco que publica — nenhuma com `refs/heads/*` solto.
+        por_branch = [
+            linha.strip()
+            for linha in self.linhas
+            if re.match(r'\s*if \[\[ "\$\{GITHUB_REF\}" [!=]= refs/heads/', linha)
+        ]
+        self.assertEqual(
+            por_branch,
+            [
+                'if [[ "${GITHUB_REF}" == refs/heads/* && "${GITHUB_REF}" != refs/heads/main ]]; then',
+                'if [[ "${GITHUB_REF}" == refs/heads/main ]]; then',
+            ],
+        )
 
 
 @unittest.skipUnless(os.name == "posix", "o passo do espelho é bash (o runner é Linux)")

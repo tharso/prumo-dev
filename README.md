@@ -60,16 +60,32 @@ Usuários que preferem descobrir o Prumo via marketplace do host podem instalar 
 
 ```bash
 claude plugin marketplace add https://github.com/tharso/prumo.git#v5
-claude plugin install prumo@prumo
+claude plugin install prumo@prumo-marketplace
 ```
 
 **Codex CLI:**
 
 ```bash
-codex plugin marketplace add tharso/prumo@v5
+codex plugin marketplace add https://github.com/tharso/prumo.git --ref v5
 ```
 
 Depois, dentro do Codex: `/plugins` → selecionar **prumo** → Install. (A partir do codex-cli 0.125 a instalação acontece no TUI; não existe mais `codex plugin install`.)
+
+**Já tem o Prumo instalado e quer fixar a linha `v5`?** São três passos — adicionar com `#v5` por cima do marketplace que já existe falha no Claude Code:
+
+```bash
+# Claude Code
+claude plugin marketplace remove prumo-marketplace
+claude plugin marketplace add https://github.com/tharso/prumo.git#v5
+claude plugin install prumo@prumo-marketplace
+
+# Codex CLI
+codex plugin marketplace remove prumo-marketplace
+codex plugin marketplace add https://github.com/tharso/prumo.git --ref v5
+codex plugin add prumo@prumo-marketplace
+```
+
+Sem a linha fixada, depois que a `main` passar ao Prumo novo: no Claude Code, atualizar o plugin traz o Prumo novo; no Codex, a atualização do marketplace falha (o nome é outro) e o Prumo 5 continua instalado. No Cowork, `tharso/prumo` sem linha abre o Prumo novo, e fixar a linha `v5` por lá não foi validado.
 
 **Antigravity (Gemini)** — script standalone para ambientes sem runtime:
 

@@ -1,8 +1,12 @@
 # Cowork Runtime Maintenance
 
-> **module_version: 4.19.0**
+> **module_version: 4.20.0**
 >
 > Fonte canônica para instalação, diagnóstico e atualização do Prumo no Cowork.
+>
+> **Atenção (#341):** depois da sucessão, `tharso/prumo` sem linha (instalação e
+> reparo abaixo) abre o Prumo novo, não o Prumo 5. Fixar a linha `v5` no Cowork
+> não foi validado.
 
 ## Instalação recomendada no Cowork
 
