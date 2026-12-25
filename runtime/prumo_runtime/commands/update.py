@@ -34,9 +34,6 @@ from prumo_runtime.workspace_paths import LEGACY_FLAT_POST_UPDATE_NOTE, is_legac
 
 REMOTE_VERSION_URL = "https://raw.githubusercontent.com/tharso/prumo/main/VERSION"
 DEFAULT_FETCH_TIMEOUT_SECONDS = 2.5
-CURL_INSTALL_URL = (
-    "https://raw.githubusercontent.com/tharso/prumo/main/scripts/prumo_runtime_install.sh"
-)
 UPDATE_CHANNEL = "latest em main"
 
 
