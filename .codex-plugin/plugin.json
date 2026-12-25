@@ -1,6 +1,6 @@
 {
   "name": "prumo",
-  "version": "5.96.1",
+  "version": "5.97.0",
   "description": "Sistema de organização de vida pessoal com IA. Transforma qualquer agente — Claude, Codex ou o próximo — em interface única para capturar, processar, lembrar e cobrar. Tudo em arquivos locais, sem cloud, sem lock-in.",
   "author": {
     "name": "Prumo Maintainers",

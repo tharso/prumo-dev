@@ -4,7 +4,7 @@ set -euo pipefail
 
 MARKETPLACE_NAME="prumo-marketplace"
 PLUGIN_NAME="prumo@prumo-marketplace"
-MARKETPLACE_SOURCE="https://github.com/tharso/prumo.git"
+MARKETPLACE_SOURCE="https://github.com/tharso/prumo.git#v5"
 SCOPE="user"
 FORCE_READD="0"
 
@@ -27,7 +27,7 @@ Observação importante:
 Exemplos:
   scripts/prumo_plugin_install.sh
   scripts/prumo_plugin_install.sh --scope user
-  scripts/prumo_plugin_install.sh --marketplace-source https://github.com/tharso/prumo.git --force-readd
+  scripts/prumo_plugin_install.sh --marketplace-source https://github.com/tharso/prumo.git#v5 --force-readd
   scripts/prumo_plugin_install.sh --marketplace-url https://raw.githubusercontent.com/tharso/prumo/<commit>/marketplace.json --force-readd
 EOF
 }

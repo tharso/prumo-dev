@@ -43,7 +43,7 @@ def _write_marker(path: Path) -> None:
         "launcher": "manual",
         "package_manager": "pip-user",
         "source_kind": "archive",
-        "source": "https://github.com/tharso/prumo/archive/refs/heads/main.tar.gz",
+        "source": "https://github.com/tharso/prumo/archive/refs/heads/v5.tar.gz",
         "python": "/usr/bin/python3.11",
         "prumo_executable": "/home/user/.local/bin/prumo",
     }

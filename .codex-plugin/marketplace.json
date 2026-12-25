@@ -6,7 +6,7 @@
       "source": {
         "source": "url",
         "url": "https://github.com/tharso/prumo.git",
-        "ref": "main"
+        "ref": "v5"
       },
       "policy": {
         "installation": "AVAILABLE",

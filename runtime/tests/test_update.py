@@ -47,7 +47,7 @@ def _write_marker_v1(path: Path, **overrides) -> None:
         "launcher": "install-script",
         "package_manager": "uv-tool",
         "source_kind": "archive",
-        "source": "https://github.com/tharso/prumo/archive/refs/heads/main.tar.gz",
+        "source": "https://github.com/tharso/prumo/archive/refs/heads/v5.tar.gz",
         "python": "/usr/bin/python3.11",
         "prumo_executable": "/home/user/.local/bin/prumo",
     }
@@ -227,7 +227,7 @@ class BuildUpdatePlanTests(unittest.TestCase):
         )
         self.assertTrue(plan["needs_update"])
         self.assertEqual(plan["command"], "install-script")
-        self.assertIn("main", plan["explanation"])
+        self.assertIn("latest em v5", plan["explanation"])
 
     def test_no_update_needed_when_versions_match(self) -> None:
         plan = build_update_plan(
@@ -704,7 +704,7 @@ class UpdateCommandIntegrationTests(unittest.TestCase):
             ):
                 rc, output = self._run_main_capturing(["update", "--dry-run", "--format", "json"])
             payload = json.loads(output)
-            self.assertEqual(payload["channel"], "latest em main")
+            self.assertEqual(payload["channel"], "latest em v5")
 
 
 class ArchiveTransportTests(unittest.TestCase):
@@ -724,7 +724,7 @@ class ArchiveTransportTests(unittest.TestCase):
     ) -> str:
         import tarfile as _tarfile
 
-        root = base / "prumo-main"
+        root = base / "prumo-v5"
         (root / "runtime" / "prumo_runtime").mkdir(parents=True)
         (root / "skills").mkdir()
         (root / "scripts").mkdir()
@@ -737,15 +737,15 @@ class ArchiveTransportTests(unittest.TestCase):
             f'[project]\nname = "{name}"\nversion = "{pyproject_version or version}"\n',
             encoding="utf-8",
         )
-        archive = base / "main.tar.gz"
+        archive = base / "v5.tar.gz"
         with _tarfile.open(archive, "w:gz") as tar:
-            tar.add(root, arcname="prumo-main")
+            tar.add(root, arcname="prumo-v5")
             if evil_member:
                 evil = base / "evil.txt"
                 evil.write_text("x", encoding="utf-8")
                 tar.add(evil, arcname="../evil.txt")
             if symlink_member:
-                link = _tarfile.TarInfo(name="prumo-main/atalho")
+                link = _tarfile.TarInfo(name="prumo-v5/atalho")
                 link.type = _tarfile.SYMTYPE
                 link.linkname = "VERSION"
                 tar.addfile(link)
@@ -769,6 +769,16 @@ class ArchiveTransportTests(unittest.TestCase):
         self.assertIsNone(error)
         self.assertEqual(staged_version, "5.99.0")
         self.assertIsNotNone(staged_dir)
+
+    def test_tarball_da_v5_extrai_em_prumo_v5(self) -> None:
+        # #341: o GitHub nomeia a raiz do tarball `<repo>-<ref>` — a do branch
+        # `v5` é `prumo-v5/`, não mais `prumo-main/`. O staging acha a raiz
+        # única, nunca um nome fixo.
+        with tempfile.TemporaryDirectory() as tmp:
+            url = self._make_archive(Path(tmp))
+            staged_dir, _, error = self._stage(url, "5.99.0")
+        self.assertIsNone(error)
+        self.assertEqual(Path(staged_dir).name, "prumo-v5")
 
     def test_version_mismatch_any_direction_is_rejected(self) -> None:
         # Contrato ESTRITO (Codex r2): instala exatamente o que o plano
@@ -921,7 +931,7 @@ class ArchiveTransportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             self._make_archive(base, version="5.99.0")
-            source_dir = base / "prumo-main"
+            source_dir = base / "prumo-v5"
             bin_dir = base / "bin"
             bin_dir.mkdir()
             uv_log = base / "uv-args.txt"

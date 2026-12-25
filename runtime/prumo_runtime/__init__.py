@@ -21,4 +21,4 @@ _require_python()
 
 __all__ = ["__version__"]
 
-__version__ = "5.96.1"
+__version__ = "5.97.0"

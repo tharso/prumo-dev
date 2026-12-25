@@ -62,7 +62,7 @@ Ela deve acontecer como preflight antes do panorama principal.
 Esta comparação **não é opcional** no briefing. Quem a produz (#195):
 
 - **Com runtime no PATH:** rodar `prumo version-check --ensure-fresh`. É o **produtor** do cache TTL 24h que o payload lê: busca a rede **no máximo 1x/24h** (falha re-tenta em 1h), grava o cache e responde JSON (`remote_version`, `fresh`, `update_available`). Nos demais briefings do dia responde do cache — **não** fazer WebFetch quando `fresh: true`.
-- Fonte: `https://raw.githubusercontent.com/tharso/prumo/main/VERSION`
+- Fonte: `https://raw.githubusercontent.com/tharso/prumo/v5/VERSION`
 - **Sem runtime no PATH:** use **WebFetch** dessa URL raw (ou `curl` quando houver shell). **Isso é permitido e esperado** — sem runtime/shell, WebFetch do `VERSION` é o caminho sancionado (sem cache agent-owned: o agente não escreve estado fingindo ser runtime). Não confunda esta busca com "drift local": comparar só o core do workspace contra si mesmo **não** é o Passo 2.
 - Se `VERSION` remoto > `prumo_version` do workspace, há **versão nova** → seguir para o Passo 4 (gatilho graduado: oferta ou aviso conforme a severidade).
 - **Remoto MENOR que qualquer versão local confiável é resposta SUSPEITA — nunca "em dia" (#215):** o **dono do protocolo é o `version-preflight.md`** (#180 — este módulo pode nem estar carregado quando o caso acontece; o preflight roda sempre). Resumo do que o preflight manda: cache-busting uma vez → persistindo menor, status **desconhecido** declarado em uma linha → seguir com a comparação LOCAL (bundle × workspace), que continua válida. Caso real de 25/07: WebFetch devolveu `5.18.0` com o público em `5.49.0` (~30 versões stale). **Nunca** ler "remoto menor" como "estou em dia".
@@ -158,7 +158,7 @@ elo defasado com o caminho certo:
   Reinstalar/atualizar o plugin no host **não** resolve: os fluxos leem
   `.prumo/skills/`, não o bundle do plugin. Caminho sancionado:
   1. instalar o runtime (one-liner):
-     `bash <(curl -fsSL https://raw.githubusercontent.com/tharso/prumo/main/scripts/prumo_runtime_install.sh)`
+     `bash <(curl -fsSL https://raw.githubusercontent.com/tharso/prumo/v5/scripts/prumo_runtime_install.sh)`
   2. `prumo repair --workspace <path>` — re-sincroniza core + `.prumo/skills/`.
 - **Com `prumo` no PATH** → `prumo update` (atualiza o pacote e já roda o repair
   desde 5.22).

@@ -66,13 +66,18 @@ jobs:
 
           # Marcador pro usuário curioso
           cat > "$STAGE/README-MIRROR.md" <<'EOF'
-          # Este repositório é um espelho
+          # Este repositório guarda o Prumo 5 na linha `v5`
 
-          O desenvolvimento do Prumo acontece em [tharso/prumo-dev](https://github.com/tharso/prumo-dev).
+          O Prumo 5 parou na 5.97.0 e fica na linha `v5`. O Prumo novo é outro produto e mora na `main` deste mesmo endereço: https://github.com/tharso/prumo#readme
 
-          Este repositório é atualizado automaticamente a cada push na main do repo de desenvolvimento. **Não abra PRs aqui** — eles serão sobrescritos no próximo espelhamento. Abra em `prumo-dev`.
+          A linha `v5` é um espelho: o conteúdo é gerado a partir de [tharso/prumo-dev](https://github.com/tharso/prumo-dev). **Não abra PRs contra a `v5`** — eles serão sobrescritos no próximo espelhamento. Abra em `prumo-dev`.
 
-          Usuários finais: este é o repo correto pra instalar o Prumo via marketplace (Cowork, Claude Code), `pip install prumo-runtime`, ou clone direto.
+          Quem quer o Prumo 5 instala pela `v5`:
+
+          - Claude Code: `claude plugin marketplace add https://github.com/tharso/prumo.git#v5` e depois `claude plugin install prumo@prumo-marketplace`
+          - Codex: `codex plugin marketplace add https://github.com/tharso/prumo.git --ref v5` e depois `codex plugin add prumo@prumo-marketplace`
+
+          Os outros caminhos de instalação estão no `README.md` desta linha.
           EOF
 
           echo "Conteúdo do staging:"
@@ -88,6 +93,13 @@ jobs:
           GIT_COMMITTER_EMAIL: "mirror@prumo.me"
         run: |
           set -euo pipefail
+          # Só a main do prumo-dev publica (#341). O disparo manual aceita qualquer
+          # branch, e o conteúdo dela iria pra main E pra v5 públicas: falha em voz
+          # alta, antes de tocar no público.
+          if [[ "${GITHUB_REF}" == refs/heads/* && "${GITHUB_REF}" != refs/heads/main ]]; then
+            echo "erro: só a main do prumo-dev publica no espelho; este run veio da branch '${GITHUB_REF#refs/heads/}' e não publicou nada." >&2
+            exit 1
+          fi
           REMOTE="https://x-access-token:${MIRROR_TOKEN}@github.com/tharso/prumo.git"
           SHORT_SHA="${GITHUB_SHA::7}"
           WORK="$RUNNER_TEMP/mirror-work"
@@ -109,7 +121,7 @@ jobs:
             HAVE_HISTORY=0
           fi
 
-          if [[ "${GITHUB_REF}" == refs/heads/* ]]; then
+          if [[ "${GITHUB_REF}" == refs/heads/main ]]; then
             # Substitui o conteúdo pelo subset staged, PRESERVANDO o .git
             # (find em vez de rsync --delete, pra não comer os metadados do repo).
             # rm dos arquivos removidos do subset é coberto por este ciclo.
@@ -120,15 +132,20 @@ jobs:
             # toca fora do subset (tests/, dev-archive/, DECISIONS.md…) geraria um
             # `git commit` sem mudanças → falha do pipeline.
             if [ "$HAVE_HISTORY" = 1 ] && git -C "$WORK" diff --cached --quiet; then
-              echo "Sem mudança no subset distribuível — nada a espelhar."
+              echo "Sem mudança no subset distribuível — nada a commitar."
             else
               # Trailer com o SHA COMPLETO: âncora exata pra prova da tag (r3 nit).
               git -C "$WORK" commit -q \
                 -m "mirror: sync from prumo-dev@${SHORT_SHA}" \
                 -m "Source-Commit: ${GITHUB_SHA}"
-              git -C "$WORK" push origin HEAD:main   # fast-forward, sem --force
-              echo "main pública atualizada (linear)."
             fi
+            # main e v5 públicas SEMPRE no mesmo commit (#341): as duas refs num
+            # push atômico (ou andam juntas, ou nenhuma anda), fast-forward, sem
+            # --force. Fica FORA do guard acima: num run sem mudança no subset a
+            # v5 que ainda não existe nasce mesmo assim (com as duas já no lugar,
+            # o push é no-op).
+            git -C "$WORK" push --atomic origin HEAD:refs/heads/main HEAD:refs/heads/v5
+            echo "main e v5 públicas no mesmo commit (linear)."
           fi
 
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
