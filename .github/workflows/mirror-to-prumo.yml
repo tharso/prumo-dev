@@ -120,15 +120,20 @@ jobs:
             # toca fora do subset (tests/, dev-archive/, DECISIONS.md…) geraria um
             # `git commit` sem mudanças → falha do pipeline.
             if [ "$HAVE_HISTORY" = 1 ] && git -C "$WORK" diff --cached --quiet; then
-              echo "Sem mudança no subset distribuível — nada a espelhar."
+              echo "Sem mudança no subset distribuível — nada a commitar."
             else
               # Trailer com o SHA COMPLETO: âncora exata pra prova da tag (r3 nit).
               git -C "$WORK" commit -q \
                 -m "mirror: sync from prumo-dev@${SHORT_SHA}" \
                 -m "Source-Commit: ${GITHUB_SHA}"
-              git -C "$WORK" push origin HEAD:main   # fast-forward, sem --force
-              echo "main pública atualizada (linear)."
             fi
+            # main e v5 públicas SEMPRE no mesmo commit (#341): as duas refs num
+            # push atômico (ou andam juntas, ou nenhuma anda), fast-forward, sem
+            # --force. Fica FORA do guard acima: num run sem mudança no subset a
+            # v5 que ainda não existe nasce mesmo assim (com as duas já no lugar,
+            # o push é no-op).
+            git -C "$WORK" push --atomic origin HEAD:refs/heads/main HEAD:refs/heads/v5
+            echo "main e v5 públicas no mesmo commit (linear)."
           fi
 
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then

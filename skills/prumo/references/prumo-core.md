@@ -1,6 +1,6 @@
 # Prumo Core — Motor do sistema
 
-> **prumo_version: 5.96.1**
+> **prumo_version: 5.97.0**
 >
 > Núcleo estável do Prumo. Define regras, guardrails e localização dos módulos canônicos.
 > Procedimento detalhado não mora aqui.
@@ -10,7 +10,7 @@
 > **Parte 2 (playbooks operacionais)** é o material consultado sob demanda, conforme a intenção da sessão (briefing, inbox, weekly review, update, etc.).
 >
 > Repositório: https://github.com/tharso/prumo
-> Arquivo remoto: https://raw.githubusercontent.com/tharso/prumo/main/skills/prumo/references/prumo-core.md
+> Arquivo remoto: https://raw.githubusercontent.com/tharso/prumo/v5/skills/prumo/references/prumo-core.md
 
 ---
 
@@ -314,8 +314,8 @@ Histórico completo de versão vive em `CHANGELOG.md`.
 
 Versão atual deste core:
 
-- `5.96.1`
+- `5.97.0`
 
 ---
 
-*Prumo Core v5.96.1 — https://github.com/tharso/prumo*
+*Prumo Core v5.97.0 — https://github.com/tharso/prumo*

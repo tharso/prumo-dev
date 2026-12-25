@@ -29,12 +29,13 @@ from prumo_runtime.commands.update_sources import (
     _local_dir_from_uv_receipt,
     _staged_version,
 )
+from prumo_runtime.version_check import FRASE_SUCESSAO
 from prumo_runtime.workspace_paths import LEGACY_FLAT_POST_UPDATE_NOTE, is_legacy_flat_workspace, is_prumo_workspace
 
 
-REMOTE_VERSION_URL = "https://raw.githubusercontent.com/tharso/prumo/main/VERSION"
+REMOTE_VERSION_URL = "https://raw.githubusercontent.com/tharso/prumo/v5/VERSION"
 DEFAULT_FETCH_TIMEOUT_SECONDS = 2.5
-UPDATE_CHANNEL = "latest em main"
+UPDATE_CHANNEL = "latest em v5"
 
 
 def _python_supports_update(version_info=None):
@@ -208,12 +209,12 @@ def build_update_plan(
         )
         return plan
 
-    # Install-script: sempre re-executa o script (garante canal "latest em main")
+    # Install-script: sempre re-executa o script (garante canal "latest em v5")
     if launcher == "install-script":
         plan["command"] = "install-script"
         plan["explanation"] = (
             f"Atualiza runtime de {current_version} pra {remote_version} "
-            "re-executando o install script (canal: latest em main)."
+            "re-executando o install script (canal: latest em v5)."
         )
         return plan
 
@@ -380,7 +381,7 @@ def _confirm_update(plan: dict, method_info: dict) -> bool:
     return answer in ("y", "yes", "s", "sim")
 
 
-ARCHIVE_URL = "https://github.com/tharso/prumo/archive/refs/heads/main.tar.gz"
+ARCHIVE_URL = "https://github.com/tharso/prumo/archive/refs/heads/v5.tar.gz"
 # Tetos do transporte (#232, review Codex): o tarball real do repo tem ~3 MB
 # e ~700 arquivos — os limites são folga de 10x, não calibração fina. Servem
 # pra um espelho comprometido/errado não exaurir disco/memória do usuário.
@@ -443,7 +444,7 @@ def stage_archive_source(remote_version: str, work_dir: Path) -> tuple[str | Non
     convite a dependency confusion). Retorna (staged_dir, staged_version,
     error): o artefato só é aceito se `pyproject`+`VERSION`+árvore validarem
     e a versão for EXATAMENTE a anunciada pelo plano — mismatch em qualquer
-    direção aborta (mais nova = main avançou, rode de novo; mais velha =
+    direção aborta (mais nova = a v5 avançou, rode de novo; mais velha =
     artefato atrasado/inconsistente).
 
     `PRUMO_UPDATE_ARCHIVE_URL` (env) troca a fonte — usado pelos testes com
@@ -452,7 +453,7 @@ def stage_archive_source(remote_version: str, work_dir: Path) -> tuple[str | Non
     url = os.environ.get("PRUMO_UPDATE_ARCHIVE_URL", ARCHIVE_URL)
     if url == ARCHIVE_URL:
         assert url.startswith("https://"), "URL do tarball deve ser HTTPS"
-    archive_path = work_dir / "prumo-main.tar.gz"
+    archive_path = work_dir / "prumo-v5.tar.gz"
     try:
         with urllib.request.urlopen(url, timeout=60) as response, archive_path.open("wb") as out:
             # Streaming com teto (review Codex): read() ilimitado deixaria um
@@ -537,7 +538,7 @@ def _execute_plan(plan: dict, method: str) -> tuple[int, str | None]:
         return subprocess.run(["uv", "tool", "install", "--force", target]).returncode, plan.get("remote_version")
 
     if method == "install-script":
-        # O script instalava "latest em main" sem contrato — o mesmo bypass
+        # O script instalava "latest" sem contrato — o mesmo bypass
         # do registry em outra roupa (review Codex r4-r5). Staging PRIMEIRO
         # (mesmo preflight e contrato estrito do archive); depois roda o
         # script CONTIDO no artefato validado (a versão do script casa com o
@@ -633,6 +634,8 @@ def run_update(args) -> int:
 
     if method_info.get("warning"):
         payload["warning"] = method_info["warning"]
+    if remote_version and not plan["needs_update"]:
+        payload["aviso_ao_usuario"] = FRASE_SUCESSAO  # #341: aqui sem intervalo
 
     # Defasagem do core do WORKSPACE (#170): reportar pra o --check não esconder
     # um workspace defasado atrás de um runtime em dia.
@@ -822,6 +825,8 @@ def _emit(payload: dict, output_format: str, exit_code: int = 0) -> int:
     plan = payload["plan"]
     if plan["explanation"]:
         print(f"Plano: {plan['explanation']}")
+    if payload.get("aviso_ao_usuario"):
+        print(payload["aviso_ao_usuario"])
 
     if plan.get("aborted"):
         print("Update cancelado pelo usuário.")

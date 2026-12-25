@@ -67,7 +67,7 @@ def _arquivos_distribuidos() -> list[Path]:
 class LinhaV5Tests(unittest.TestCase):
     def test_subconjunto_distribuido_nao_aponta_pra_main_publica(self) -> None:
         arquivos = _arquivos_distribuidos()
-        relativos = {str(p.relative_to(REPO_ROOT)) for p in arquivos}
+        relativos = {p.relative_to(REPO_ROOT).as_posix() for p in arquivos}
         # Varredura vazia passaria verde: o subconjunto tem que conter o que
         # sabidamente vai pro público.
         for esperado in (

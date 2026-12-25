@@ -6,6 +6,14 @@ O formato segue, de forma pragmática, a ideia de Keep a Changelog e versionamen
 
 ## [Unreleased]
 
+## [5.97.0] - 2026-12-25
+
+### Changed
+- **A linha do Prumo 5 passa a morar no branch `v5` (#341)** — esta é a última versão do Prumo 5: a `main` do endereço público vai abrigar outro produto, e quem está no 5 não pode ser arrastado pra lá por um instalador que ainda busca a `main`. Tudo que buscava a `main` pública busca a `v5`: os três manifests de marketplace (`"ref": "v5"`), a checagem de versão do runtime e do `prumo update` (`VERSION` e tarball — que agora extrai em `prumo-v5/`), os instaladores (`prumo_runtime_install.sh`, `prumo_antigravity_install.sh`), o preflight e o manual de update das skills, e as linhas de instalação do README (`claude plugin marketplace add https://github.com/tharso/prumo.git#v5`; `codex plugin marketplace add tharso/prumo@v5`). O canal declarado pelo `prumo update` vira `latest em v5`. O espelho publica `main` e `v5` no mesmo commit, em push atômico e sem `--force` — inclusive no run sem mudança no subset, pra `v5` nascer mesmo assim. Guard em `test_despedida_v5.py`: varre o que o espelho distribui (lista lida do próprio workflow) e quebra se voltar `tharso/prumo/main`, `refs/heads/main` ou `"ref": "main"`.
+
+### Added
+- **Aviso de sucessão (#341)** — "O Prumo 5 parou nesta versão. O Prumo novo é outro produto e mora no mesmo endereço: https://github.com/tharso/prumo#readme". Chega por dois caminhos, cada um no máximo 1x a cada 7 dias e só quando não há versão mais nova conhecida: no terminal, pelo banner cache-only de sempre (mesmas supressões — CI, JSON, pipe; carimbo `sucessao_notified_at`); e pro agente que conduz o briefing, no JSON do preflight (`prumo version-check --ensure-fresh`, campo `aviso_ao_usuario`, carimbo próprio). `prumo update` e `prumo update --check` mostram a frase toda vez que concluem que não há versão mais nova, em texto e JSON. O carimbo é gravado antes de a frase sair: cache que não grava cala o aviso em vez de repeti-lo a cada comando.
+
 ## [5.96.1] - 2026-08-11
 
 ### Fixed

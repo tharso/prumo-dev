@@ -1,5 +1,7 @@
 # Prumo
 
+> **Esta é a linha `v5` do Prumo, parada na 5.97.0.** O Prumo novo é outro produto e mora na `main` deste mesmo endereço: https://github.com/tharso/prumo#readme
+
 **Despeja o caos, ele organiza.**
 
 Prumo é um sistema de organização de vida pessoal que funciona com IA. Você despeja tudo que está na sua cabeça — pendências, projetos, ideias, compromissos — e ele separa, organiza, lembra e cobra. Sem dashboard pra manter, sem card pra arrastar, sem mais um app que vira pendência.
@@ -23,10 +25,10 @@ Prumo funciona diferente:
 
 ```bash
 # macOS / Linux
-bash <(curl -fsSL https://raw.githubusercontent.com/tharso/prumo/main/scripts/prumo_runtime_install.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/tharso/prumo/v5/scripts/prumo_runtime_install.sh)
 
 # Windows
-irm https://raw.githubusercontent.com/tharso/prumo/main/scripts/prumo_runtime_install.ps1 | iex
+irm https://raw.githubusercontent.com/tharso/prumo/v5/scripts/prumo_runtime_install.ps1 | iex
 ```
 
 Depois, crie seu workspace:
@@ -44,7 +46,7 @@ prumo setup --workspace /caminho/da/pasta
 | Antigravity (Gemini) | `.agent/skills/` | validado em 05/07/2026 (briefing real em workspace configurado) |
 | Codex CLI | plugin marketplace | validado em 12/06/2026 (marketplace add + install via TUI `/plugins`) |
 
-> **Nota de segurança:** os comandos de instalação acima apontam pra branch `main` (mutável). Pra instalação verificável, use uma tag específica: `bash <(curl -fsSL https://raw.githubusercontent.com/tharso/prumo/v5.5.0/scripts/prumo_runtime_install.sh)`, substituindo `v5.5.0` pela versão desejada.
+> **Nota de segurança:** os comandos de instalação acima apontam pra branch `v5` (mutável). Pra instalação verificável, use uma tag específica: `bash <(curl -fsSL https://raw.githubusercontent.com/tharso/prumo/v5.5.0/scripts/prumo_runtime_install.sh)`, substituindo `v5.5.0` pela versão desejada.
 
 Para atualizar: `prumo update`. Para reparar workspace: `prumo repair --workspace .`
 
@@ -57,14 +59,14 @@ Usuários que preferem descobrir o Prumo via marketplace do host podem instalar 
 **Cowork / Claude Code:**
 
 ```bash
-claude plugin marketplace add https://github.com/tharso/prumo.git
+claude plugin marketplace add https://github.com/tharso/prumo.git#v5
 claude plugin install prumo@prumo
 ```
 
 **Codex CLI:**
 
 ```bash
-codex plugin marketplace add https://github.com/tharso/prumo.git
+codex plugin marketplace add tharso/prumo@v5
 ```
 
 Depois, dentro do Codex: `/plugins` → selecionar **prumo** → Install. (A partir do codex-cli 0.125 a instalação acontece no TUI; não existe mais `codex plugin install`.)
@@ -72,7 +74,7 @@ Depois, dentro do Codex: `/plugins` → selecionar **prumo** → Install. (A par
 **Antigravity (Gemini)** — script standalone para ambientes sem runtime:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/tharso/prumo/main/scripts/prumo_antigravity_install.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/tharso/prumo/v5/scripts/prumo_antigravity_install.sh)
 ```
 
 ## Primeiros passos
@@ -161,7 +163,7 @@ O workspace do Prumo é Markdown puro — se você usa o [Obsidian](https://obsi
 
 ## Versão
 
-`5.96.1`
+`5.97.0`
 
 ## Licença
 

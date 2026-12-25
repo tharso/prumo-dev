@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-RAW_VERSION_URL = "raw.githubusercontent.com/tharso/prumo/main/VERSION"
+RAW_VERSION_URL = "raw.githubusercontent.com/tharso/prumo/v5/VERSION"
 
 
 def _read(rel: str) -> str:

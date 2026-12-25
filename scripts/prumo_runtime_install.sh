@@ -5,7 +5,7 @@ ROOT_DIR=""
 VERSION=""
 INSTALL_MODE="editable"
 TEMP_SOURCE_DIR=""
-ARCHIVE_URL="${PRUMO_INSTALL_ARCHIVE_URL:-https://github.com/tharso/prumo/archive/refs/heads/main.tar.gz}"
+ARCHIVE_URL="${PRUMO_INSTALL_ARCHIVE_URL:-https://github.com/tharso/prumo/archive/refs/heads/v5.tar.gz}"
 
 need_cmd() {
   if ! command -v "$1" >/dev/null 2>&1; then

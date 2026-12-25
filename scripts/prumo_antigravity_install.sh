@@ -5,7 +5,7 @@ ROOT_DIR=""
 SCOPE="global"
 WORKSPACE_DIR="$(pwd)"
 TEMP_SOURCE_DIR=""
-ARCHIVE_URL="${PRUMO_INSTALL_ARCHIVE_URL:-https://github.com/tharso/prumo/archive/refs/heads/main.tar.gz}"
+ARCHIVE_URL="${PRUMO_INSTALL_ARCHIVE_URL:-https://github.com/tharso/prumo/archive/refs/heads/v5.tar.gz}"
 
 usage() {
   cat <<'EOF'

@@ -6,6 +6,10 @@ briefing): rede no máximo 1x/24h, falha re-tenta em 1h. O banner (#87) é
 cache-only — notifica humano em terminal interativo 1x/24h a partir do
 cache e escreve apenas `last_notified_at` (nunca busca rede nem produz
 versão). Silencioso em CI, JSON, pipes.
+
+A frase de sucessão (#341) pega carona nos dois: o banner a mostra no
+terminal e o produtor a entrega no JSON pro agente — cada caminho com seu
+carimbo, no máximo 1x a cada 7 dias.
 """
 from __future__ import annotations
 
@@ -21,11 +25,22 @@ from typing import Any
 
 from prumo_runtime import __version__
 
-REMOTE_VERSION_URL = "https://raw.githubusercontent.com/tharso/prumo/main/VERSION"
+REMOTE_VERSION_URL = "https://raw.githubusercontent.com/tharso/prumo/v5/VERSION"
 DEFAULT_FETCH_TIMEOUT = 1.0
 DEFAULT_TTL_HOURS = 24
 FAILURE_TTL_HOURS = 1
 BANNER_COOLDOWN_HOURS = 24
+
+# #341: a 5.97.0 é a última do Prumo 5. Texto fechado com o dono — não reescrever.
+FRASE_SUCESSAO = (
+    "O Prumo 5 parou nesta versão. O Prumo novo é outro produto e mora no mesmo "
+    "endereço: https://github.com/tharso/prumo#readme"
+)
+SUCESSAO_COOLDOWN_DAYS = 7
+# Um carimbo por caminho: o humano no terminal e o agente do briefing não
+# gastam o aviso um do outro.
+SUCESSAO_STAMP_TERMINAL = "sucessao_notified_at"
+SUCESSAO_STAMP_AGENTE = "sucessao_agent_notified_at"
 
 # "fim" entra aqui (#174): o /fim promete read-only — o banner (hoje
 # cache-only, #195) ainda escreveria `last_notified_at` no `prumo fim` textual.
@@ -59,6 +74,8 @@ def check_and_notify(command: str | None, format_arg: str | None) -> None:
             _emit_banner(remote_version)
             cache["last_notified_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
             _write_cache(cache, cache_file)
+        elif _claim_sucessao(cache, cache_file, SUCESSAO_STAMP_TERMINAL):
+            print(FRASE_SUCESSAO, file=sys.stderr)
     except Exception:
         pass
 
@@ -184,6 +201,32 @@ def _should_show_banner(
     return True
 
 
+def _utcnow() -> datetime.datetime:
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
+def _claim_sucessao(cache: dict[str, Any], cache_file: Path, carimbo: str) -> bool:
+    """A frase de sucessão (#341) cabe agora por este caminho? Se cabe, carimba.
+
+    Cabe quando o cache conhece a versão pública e ela não é mais nova que a
+    local ("parou nesta versão" seria mentira com update pendente) e o carimbo
+    do caminho tem 7 dias ou mais. O carimbo é gravado ANTES de a frase sair:
+    cache que não grava cala o aviso em vez de repeti-lo a cada comando.
+    """
+    remote = cache.get("remote_version")
+    if not isinstance(remote, str) or _is_newer(remote, __version__):
+        return False
+    now = _utcnow()
+    try:
+        last = datetime.datetime.fromisoformat(cache.get(carimbo) or "")
+        if now - last < datetime.timedelta(days=SUCESSAO_COOLDOWN_DAYS):
+            return False
+    except (ValueError, TypeError):
+        pass  # sem carimbo, ou carimbo ilegível: vale como nunca avisado
+    cache[carimbo] = now.isoformat()
+    return _write_cache(cache, cache_file)
+
+
 def _is_newer(remote: str, local: str) -> bool:
     """Compara versões semver (N.N.N). Canal VERSION garante formato simples."""
     try:
@@ -223,6 +266,11 @@ def ensure_fresh_status(*, allow_network: bool) -> dict[str, Any]:
             "remote_version": remote,
             "last_notified_at": cache.get("last_notified_at") if cache else None,
         }
+        # O refresh reconstrói o cache do zero: sem carregar os carimbos da
+        # sucessão (#341), o intervalo de 7 dias viraria o TTL de 24h.
+        for carimbo in (SUCESSAO_STAMP_TERMINAL, SUCESSAO_STAMP_AGENTE):
+            if cache and cache.get(carimbo):
+                new_cache[carimbo] = cache[carimbo]
         if remote is None:
             new_cache["failed"] = True
         if remote is not None and _is_newer(__version__, remote):
@@ -263,7 +311,7 @@ def ensure_fresh_status(*, allow_network: bool) -> dict[str, Any]:
         update_available = bool(
             remote_version and _is_newer(remote_version, __version__)
         )
-    return {
+    status: dict[str, Any] = {
         "local_version": __version__,
         "remote_version": remote_version,
         "checked_at": (cache or {}).get("checked_at"),
@@ -280,6 +328,14 @@ def ensure_fresh_status(*, allow_network: bool) -> dict[str, Any]:
         "remote_suspect": remote_suspect,
         "update_available": update_available,
     }
+    # Caminho do agente (#341): só o modo produtor (`--ensure-fresh`, o
+    # preflight do briefing) entrega a frase — a consulta pura segue sem
+    # escrever nada. Chave ausente = nada a avisar agora.
+    if allow_network and cache is not None and _claim_sucessao(
+        cache, cache_file, SUCESSAO_STAMP_AGENTE
+    ):
+        status["aviso_ao_usuario"] = FRASE_SUCESSAO
+    return status
 
 
 def read_cached_remote_version() -> str | None:
